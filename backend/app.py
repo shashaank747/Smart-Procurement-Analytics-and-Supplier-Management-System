@@ -1,99 +1,96 @@
 import os
 import re
-import sqlite3
 from datetime import datetime, timezone
+from dotenv import load_dotenv
+import psycopg2
+from psycopg2.extras import RealDictCursor
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from werkzeug.security import generate_password_hash, check_password_hash
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-key-change-in-prod")
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "procurement.db")
 serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"])
 
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return psycopg2.connect(os.environ["DATABASE_URL"], cursor_factory=RealDictCursor)
 
 
 def init_db():
     with get_db() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                email TEXT UNIQUE NOT NULL,
-                phone TEXT DEFAULT '',
-                role TEXT DEFAULT 'Student',
-                password_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id SERIAL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    email TEXT UNIQUE NOT NULL,
+                    phone TEXT DEFAULT '',
+                    role TEXT DEFAULT 'Student',
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
             )
-            """
-        )
-        cols = [row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()]
-        if "phone" not in cols:
-            conn.execute("ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''")
-        if "role" not in cols:
-            conn.execute("ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'Student'")
-
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS suppliers (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                category TEXT NOT NULL,
-                delivery_score INTEGER NOT NULL,
-                quality_score INTEGER NOT NULL,
-                compliance_score INTEGER NOT NULL,
-                contract_status TEXT NOT NULL
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS suppliers (
+                    id SERIAL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    delivery_score INTEGER NOT NULL,
+                    quality_score INTEGER NOT NULL,
+                    compliance_score INTEGER NOT NULL,
+                    contract_status TEXT NOT NULL
+                )
+                """
             )
-            """
-        )
-
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS purchase_orders (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                po_number TEXT UNIQUE NOT NULL,
-                supplier_name TEXT NOT NULL,
-                category TEXT NOT NULL,
-                amount REAL NOT NULL,
-                on_contract INTEGER NOT NULL DEFAULT 1,
-                status TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-            """
-        )
-
-        if conn.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0] == 0:
-            conn.executemany(
-                "INSERT INTO suppliers (name, category, delivery_score, quality_score, compliance_score, contract_status) VALUES (?, ?, ?, ?, ?, ?)",
-                [
-                    ("Apex Industrial", "Raw Materials", 94, 96, 98, "Active"),
-                    ("Nova Logistics", "Logistics", 88, 91, 95, "Active"),
-                    ("Vertex Tech Supply", "IT & Hardware", 92, 89, 90, "Active"),
-                    ("Metro Office Co", "Office Supplies", 76, 82, 74, "Review"),
-                ],
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS purchase_orders (
+                    id SERIAL PRIMARY KEY,
+                    po_number TEXT UNIQUE NOT NULL,
+                    supplier_name TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    amount DOUBLE PRECISION NOT NULL,
+                    on_contract INTEGER NOT NULL DEFAULT 1,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
             )
 
-        if conn.execute("SELECT COUNT(*) FROM purchase_orders").fetchone()[0] == 0:
-            now = datetime.now(timezone.utc).isoformat()
-            conn.executemany(
-                "INSERT INTO purchase_orders (po_number, supplier_name, category, amount, on_contract, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [
-                    ("PO-2026-101", "Apex Industrial", "Raw Materials", 48500, 1, "Delivered", now),
-                    ("PO-2026-102", "Nova Logistics", "Logistics", 19200, 1, "In Transit", now),
-                    ("PO-2026-103", "Metro Office Co", "Office Supplies", 8400, 0, "Flagged (Maverick)", now),
-                    ("PO-2026-104", "Vertex Tech Supply", "IT & Hardware", 32000, 1, "Approved", now),
-                    ("PO-2026-105", "Off-Catalog Vendor", "IT & Hardware", 11500, 0, "Flagged (Maverick)", now),
-                ],
-            )
+            cur.execute("SELECT COUNT(*) AS cnt FROM suppliers")
+            if cur.fetchone()["cnt"] == 0:
+                cur.executemany(
+                    "INSERT INTO suppliers (name, category, delivery_score, quality_score, compliance_score, contract_status) VALUES (%s, %s, %s, %s, %s, %s)",
+                    [
+                        ("Apex Industrial", "Raw Materials", 94, 96, 98, "Active"),
+                        ("Nova Logistics", "Logistics", 88, 91, 95, "Active"),
+                        ("Vertex Tech Supply", "IT & Hardware", 92, 89, 90, "Active"),
+                        ("Metro Office Co", "Office Supplies", 76, 82, 74, "Review"),
+                    ],
+                )
+
+            cur.execute("SELECT COUNT(*) AS cnt FROM purchase_orders")
+            if cur.fetchone()["cnt"] == 0:
+                now = datetime.now(timezone.utc).isoformat()
+                cur.executemany(
+                    "INSERT INTO purchase_orders (po_number, supplier_name, category, amount, on_contract, status, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                    [
+                        ("PO-2026-101", "Apex Industrial", "Raw Materials", 48500, 1, "Delivered", now),
+                        ("PO-2026-102", "Nova Logistics", "Logistics", 19200, 1, "In Transit", now),
+                        ("PO-2026-103", "Metro Office Co", "Office Supplies", 8400, 0, "Flagged (Maverick)", now),
+                        ("PO-2026-104", "Vertex Tech Supply", "IT & Hardware", 32000, 1, "Approved", now),
+                        ("PO-2026-105", "Off-Catalog Vendor", "IT & Hardware", 11500, 0, "Flagged (Maverick)", now),
+                    ],
+                )
         conn.commit()
 
 
@@ -126,13 +123,14 @@ def register():
 
     try:
         with get_db() as conn:
-            cursor = conn.execute(
-                "INSERT INTO users (name, email, phone, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (name, email, phone, role, password_hash, created_at),
-            )
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO users (name, email, phone, role, password_hash, created_at) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                    (name, email, phone, role, password_hash, created_at),
+                )
+                user_id = cur.fetchone()["id"]
             conn.commit()
-            user_id = cursor.lastrowid
-    except sqlite3.IntegrityError:
+    except psycopg2.IntegrityError:
         return jsonify({"error": "An account with this email already exists."}), 409
 
     token = serializer.dumps({"user_id": user_id, "email": email})
@@ -158,10 +156,12 @@ def login():
         return jsonify({"error": "Email and password are required."}), 400
 
     with get_db() as conn:
-        user = conn.execute(
-            "SELECT id, name, email, phone, role, password_hash FROM users WHERE email = ?",
-            (email,),
-        ).fetchone()
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, name, email, phone, role, password_hash FROM users WHERE email = %s",
+                (email,),
+            )
+            user = cur.fetchone()
 
     if not user or not check_password_hash(user["password_hash"], password):
         return jsonify({"error": "Invalid email or password."}), 401
@@ -198,10 +198,12 @@ def me():
         return jsonify({"error": "Invalid or expired token."}), 401
 
     with get_db() as conn:
-        user = conn.execute(
-            "SELECT id, name, email, phone, role, created_at FROM users WHERE id = ?",
-            (payload["user_id"],),
-        ).fetchone()
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, name, email, phone, role, created_at FROM users WHERE id = %s",
+                (payload["user_id"],),
+            )
+            user = cur.fetchone()
 
     if not user:
         return jsonify({"error": "User not found."}), 404
@@ -223,8 +225,11 @@ def me():
 @app.route("/api/procurement/summary", methods=["GET"])
 def procurement_summary():
     with get_db() as conn:
-        pos = conn.execute("SELECT * FROM purchase_orders ORDER BY id DESC").fetchall()
-        suppliers = conn.execute("SELECT * FROM suppliers ORDER BY id ASC").fetchall()
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM purchase_orders ORDER BY id DESC")
+            pos = cur.fetchall()
+            cur.execute("SELECT * FROM suppliers ORDER BY id ASC")
+            suppliers = cur.fetchall()
 
     total_spend = sum(p["amount"] for p in pos)
     maverick_spend = sum(p["amount"] for p in pos if p["on_contract"] == 0)
@@ -269,13 +274,15 @@ def create_purchase_order():
 
     now = datetime.now(timezone.utc).isoformat()
     with get_db() as conn:
-        count = conn.execute("SELECT COUNT(*) FROM purchase_orders").fetchone()[0]
-        po_number = f"PO-2026-{101 + count}"
-        status = "Approved" if on_contract else "Flagged (Maverick)"
-        conn.execute(
-            "INSERT INTO purchase_orders (po_number, supplier_name, category, amount, on_contract, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (po_number, supplier_name, category, amount_val, on_contract, status, now),
-        )
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS cnt FROM purchase_orders")
+            count = cur.fetchone()["cnt"]
+            po_number = f"PO-2026-{101 + count}"
+            status = "Approved" if on_contract else "Flagged (Maverick)"
+            cur.execute(
+                "INSERT INTO purchase_orders (po_number, supplier_name, category, amount, on_contract, status, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (po_number, supplier_name, category, amount_val, on_contract, status, now),
+            )
         conn.commit()
 
     return jsonify({"message": f"Created {po_number}", "po_number": po_number}), 201
@@ -285,21 +292,24 @@ def create_purchase_order():
 def get_excel_tables():
     result = {}
     with get_db() as conn:
-        for table_name in ("Fact_Sales", "Dim_Products"):
-            exists = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
-                (table_name,),
-            ).fetchone()
-            if not exists:
-                continue
-            total_rows = conn.execute(f'SELECT COUNT(*) FROM "{table_name}"').fetchone()[0]
-            rows_raw = conn.execute(f'SELECT * FROM "{table_name}" LIMIT 50').fetchall()
-            cols = [d[0] for d in conn.execute(f'SELECT * FROM "{table_name}" LIMIT 1').description]
-            result[table_name] = {
-                "columns": cols,
-                "total_rows": total_rows,
-                "rows": [dict(r) for r in rows_raw],
-            }
+        with conn.cursor() as cur:
+            for table_name in ("Fact_Sales", "Dim_Products"):
+                cur.execute(
+                    "SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name=%s",
+                    (table_name,),
+                )
+                if not cur.fetchone():
+                    continue
+                cur.execute(f'SELECT COUNT(*) AS cnt FROM "{table_name}"')
+                total_rows = cur.fetchone()["cnt"]
+                cur.execute(f'SELECT * FROM "{table_name}" LIMIT 50')
+                rows_raw = cur.fetchall()
+                cols = list(rows_raw[0].keys()) if rows_raw else []
+                result[table_name] = {
+                    "columns": cols,
+                    "total_rows": total_rows,
+                    "rows": [dict(r) for r in rows_raw],
+                }
 
     return jsonify({"tables": result}), 200
 
