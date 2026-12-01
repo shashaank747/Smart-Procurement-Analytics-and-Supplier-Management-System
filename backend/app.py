@@ -68,6 +68,11 @@ def init_db():
         conn.commit()
 
 
+@app.errorhandler(Exception)
+def handle_exception(e):
+    return jsonify({"error": f"Server error: {type(e).__name__}: {str(e)}"}), 500
+
+
 @app.route("/api/health", methods=["GET"])
 def health():
     return jsonify({"status": "ok"}), 200
