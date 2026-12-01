@@ -1,0 +1,720 @@
+import { useEffect, useState } from "react";
+
+const API_BASE = "http://127.0.0.1:5000/api";
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export default function App() {
+  const [view, setView] = useState("landing");
+  const [mode, setMode] = useState("login");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [role] = useState("Procurement Analyst");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [success, setSuccess] = useState("");
+  const [user, setUser] = useState(null);
+
+  const [summary, setSummary] = useState(null);
+  const [excelTables, setExcelTables] = useState(null);
+  const [activeTable, setActiveTable] = useState("Fact_Sales");
+  const [poSupplier, setPoSupplier] = useState("Apex Industrial");
+  const [poCategory, setPoCategory] = useState("Raw Materials");
+  const [poAmount, setPoAmount] = useState("");
+  const [poContract, setPoContract] = useState("on");
+
+  const loadSummary = () => {
+    fetch(`${API_BASE}/procurement/summary`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setSummary(data);
+      })
+      .catch(() => {});
+
+    fetch(`${API_BASE}/excel/tables`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.tables) setExcelTables(data.tables);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    const token = localStorage.getItem("auth_token");
+    if (!token) return;
+
+    fetch(`${API_BASE}/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((data) => {
+        setUser(data.user);
+        loadSummary();
+      })
+      .catch(() => localStorage.removeItem("auth_token"));
+  }, []);
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError("");
+    setFieldErrors({});
+    setSuccess("");
+  };
+
+  const validateForm = () => {
+    const errs = {};
+
+    if (mode === "login") {
+      if (!email.trim()) errs.email = "Email / Username is required.";
+      if (!password) errs.password = "Password is required.";
+    } else {
+      if (!name.trim()) errs.name = "Full Name is required.";
+      if (!email.trim()) {
+        errs.email = "Email Address is required.";
+      } else if (!EMAIL_REGEX.test(email.trim())) {
+        errs.email = "Enter a valid email address.";
+      }
+      const digits = phone.replace(/\D/g, "");
+      if (!phone.trim()) {
+        errs.phone = "Phone Number is required.";
+      } else if (digits.length < 10 || digits.length > 15) {
+        errs.phone = "Enter 10 to 15 digits.";
+      }
+      if (!password) {
+        errs.password = "Password is required.";
+      } else if (password.length < 6) {
+        errs.password = "Minimum 6 characters.";
+      }
+      if (!confirmPassword) {
+        errs.confirmPassword = "Confirm your password.";
+      } else if (password !== confirmPassword) {
+        errs.confirmPassword = "Passwords do not match.";
+      }
+    }
+
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setSuccess("");
+
+    if (!validateForm()) return;
+
+    setLoading(true);
+    const endpoint = mode === "login" ? "/login" : "/register";
+    const payload =
+      mode === "login"
+        ? { email: email.trim(), password }
+        : { name: name.trim(), email: email.trim(), phone: phone.trim(), role, password };
+
+    try {
+      const res = await fetch(`${API_BASE}${endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (data.field) {
+          setFieldErrors({ [data.field]: data.error });
+        } else {
+          setError(data.error || "Invalid email or password.");
+        }
+        return;
+      }
+
+      localStorage.setItem("auth_token", data.token);
+      setUser(data.user);
+      setSuccess(data.message);
+      setPassword("");
+      setConfirmPassword("");
+      setFieldErrors({});
+      loadSummary();
+    } catch {
+      setError("Unable to reach the Flask backend. Is it running on port 5000?");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreatePO = async (e) => {
+    e.preventDefault();
+    if (!poAmount || Number(poAmount) <= 0) return;
+
+    const res = await fetch(`${API_BASE}/purchase-orders`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        supplier_name: poSupplier,
+        category: poCategory,
+        amount: Number(poAmount),
+        on_contract: poContract === "on",
+      }),
+    });
+
+    if (res.ok) {
+      setPoAmount("");
+      loadSummary();
+    }
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem("auth_token");
+    setUser(null);
+    setSummary(null);
+    setEmail("");
+    setPassword("");
+    setConfirmPassword("");
+    setName("");
+    setPhone("");
+    setSuccess("");
+    setError("");
+    setFieldErrors({});
+    setView("landing");
+  };
+
+  if (user) {
+    const maxCat = summary?.category_spend?.length
+      ? Math.max(...summary.category_spend.map((c) => c.amount))
+      : 1;
+
+    return (
+      <div className="proc-dashboard">
+        <header className="proc-header">
+          <div>
+            <h1>Smart Procurement Analytics & Supplier Management</h1>
+            <p>
+              Signed in as <strong>{user.name}</strong> ({user.role || "Procurement Analyst"})
+            </p>
+          </div>
+          <button type="button" className="nav-btn-outline" onClick={handleLogout}>
+            Sign Out
+          </button>
+        </header>
+
+        <section className="kpi-grid">
+          <div className="kpi-card">
+            <div className="kpi-label">Total Spend</div>
+            <div className="kpi-value">
+              ₹{(summary?.total_spend || 0).toLocaleString("en-IN")}
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">Maverick (Off-Contract)</div>
+            <div className="kpi-value warn">
+              ₹{(summary?.maverick_spend || 0).toLocaleString("en-IN")}
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">Savings Opportunity</div>
+            <div className="kpi-value good">
+              ₹{(summary?.estimated_savings || 0).toLocaleString("en-IN")}
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">Purchase Orders</div>
+            <div className="kpi-value">{summary?.active_pos || 0}</div>
+          </div>
+        </section>
+
+        <section className="proc-grid-2">
+          <div className="panel-card">
+            <h2>Spend Analysis by Category</h2>
+            <div className="cat-bar-list">
+              {(summary?.category_spend || []).map((item) => (
+                <div key={item.category}>
+                  <div className="cat-bar-header">
+                    <span>{item.category}</span>
+                    <span>₹{item.amount.toLocaleString("en-IN")}</span>
+                  </div>
+                  <div className="cat-bar-track">
+                    <div
+                      className="cat-bar-fill"
+                      style={{ width: `${Math.round((item.amount / maxCat) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="panel-card">
+            <h2>Supplier Performance Scorecard</h2>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Supplier</th>
+                  <th>Delivery</th>
+                  <th>Quality</th>
+                  <th>Compliance</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(summary?.suppliers || []).map((s) => (
+                  <tr key={s.id}>
+                    <td>
+                      <strong>{s.name}</strong>
+                    </td>
+                    <td>{s.delivery_score}%</td>
+                    <td>{s.quality_score}%</td>
+                    <td>{s.compliance_score}%</td>
+                    <td>
+                      <span
+                        className={`pill ${
+                          s.contract_status === "Active" ? "pill-ok" : "pill-warn"
+                        }`}
+                      >
+                        {s.contract_status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="panel-card">
+          <h2>Purchase Orders & Maverick Buying Tracker</h2>
+          <form className="po-form-inline" onSubmit={handleCreatePO}>
+            <div className="field">
+              <label htmlFor="poSupplier">Supplier</label>
+              <input
+                id="poSupplier"
+                type="text"
+                value={poSupplier}
+                onChange={(e) => setPoSupplier(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="poCategory">Category</label>
+              <select
+                id="poCategory"
+                value={poCategory}
+                onChange={(e) => setPoCategory(e.target.value)}
+              >
+                <option value="Raw Materials">Raw Materials</option>
+                <option value="Logistics">Logistics</option>
+                <option value="IT & Hardware">IT & Hardware</option>
+                <option value="Office Supplies">Office Supplies</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="poAmount">Amount (₹)</label>
+              <input
+                id="poAmount"
+                type="number"
+                min="1"
+                placeholder="5000"
+                value={poAmount}
+                onChange={(e) => setPoAmount(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="poContract">Contract</label>
+              <select
+                id="poContract"
+                value={poContract}
+                onChange={(e) => setPoContract(e.target.value)}
+              >
+                <option value="on">On-Contract</option>
+                <option value="off">Off-Contract (Maverick)</option>
+              </select>
+            </div>
+            <button type="submit" className="nav-btn-primary" style={{ height: "42px" }}>
+              + Add PO
+            </button>
+          </form>
+
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>PO #</th>
+                <th>Supplier</th>
+                <th>Category</th>
+                <th>Amount</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(summary?.purchase_orders || []).map((po) => (
+                <tr key={po.id}>
+                  <td>
+                    <strong>{po.po_number}</strong>
+                  </td>
+                  <td>{po.supplier_name}</td>
+                  <td>{po.category}</td>
+                  <td>₹{po.amount.toLocaleString("en-IN")}</td>
+                  <td>
+                    <span
+                      className={`pill ${po.on_contract ? "pill-ok" : "pill-warn"}`}
+                    >
+                      {po.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        {excelTables && (
+          <section className="panel-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginBottom: "1rem" }}>
+              <h2 style={{ margin: 0 }}>Excel Dataset: PowerBI_Dashboard_Dataset.xlsx</h2>
+              <div style={{ display: "flex", gap: "0.5rem" }}>
+                {Object.keys(excelTables).map((tName) => (
+                  <button
+                    key={tName}
+                    type="button"
+                    className={activeTable === tName ? "nav-btn-primary" : "nav-btn-outline"}
+                    onClick={() => setActiveTable(tName)}
+                  >
+                    {tName} ({excelTables[tName].total_rows})
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {excelTables[activeTable] && (
+              <div style={{ overflowX: "auto" }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      {excelTables[activeTable].columns.slice(0, 8).map((col) => (
+                        <th key={col}>{col}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {excelTables[activeTable].rows.slice(0, 15).map((row, idx) => (
+                      <tr key={idx}>
+                        {excelTables[activeTable].columns.slice(0, 8).map((col) => (
+                          <td key={col}>{String(row[col] ?? "")}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+    );
+  }
+
+  if (view === "landing") {
+    return (
+      <div className="landing-page">
+        <nav className="landing-nav">
+          <div className="landing-brand">
+            <div className="landing-brand-dot" />
+            <span>ProcureIQ</span>
+          </div>
+          <div className="landing-nav-actions">
+            <button
+              type="button"
+              className="nav-btn-outline"
+              onClick={() => {
+                switchMode("login");
+                setView("auth");
+              }}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              className="nav-btn-primary"
+              onClick={() => {
+                switchMode("register");
+                setView("auth");
+              }}
+            >
+              Get Started
+            </button>
+          </div>
+        </nav>
+
+        <section className="landing-hero">
+          <span className="landing-badge">Smart Procurement Intelligence</span>
+          <h1>Cost Optimization & Supplier Performance Analytics</h1>
+          <p>
+            Analyze historical purchasing data, detect maverick off-contract
+            buying, score suppliers on delivery and quality, and manage purchase
+            orders in one unified Flask + React platform.
+          </p>
+          <div className="landing-cta-group">
+            <button
+              type="button"
+              className="cta-blue"
+              onClick={() => {
+                switchMode("login");
+                setView("auth");
+              }}
+            >
+              Login to Workspace
+            </button>
+            <button
+              type="button"
+              className="cta-teal"
+              onClick={() => {
+                switchMode("register");
+                setView("auth");
+              }}
+            >
+              Create Account
+            </button>
+          </div>
+        </section>
+
+        <section className="landing-features">
+          <div className="feature-card">
+            <h3>Spend & Maverick Analysis</h3>
+            <p>
+              Uncover spend patterns, price variations, and off-contract
+              purchasing to capture hidden cost savings.
+            </p>
+          </div>
+          <div className="feature-card">
+            <h3>Supplier Scorecards</h3>
+            <p>
+              Evaluate suppliers across delivery reliability, quality metrics,
+              and contract compliance.
+            </p>
+          </div>
+          <div className="feature-card">
+            <h3>Purchase Order Tracking</h3>
+            <p>
+              Maintain procurement records, track active POs, and monitor
+              real-time dashboards powered by Flask & SQLite.
+            </p>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`portal-container ${mode === "register" ? "register-mode" : ""}`}>
+      <button
+        type="button"
+        className="back-home-btn"
+        onClick={() => setView("landing")}
+      >
+        ← Back to Home
+      </button>
+      <div className="auth-card">
+        <div
+          className={`card-banner ${
+            mode === "login" ? "login-banner" : "register-banner"
+          }`}
+        >
+          <div
+            className={`banner-circle ${
+              mode === "login" ? "login-circle" : "register-circle"
+            }`}
+          />
+          <div className="banner-text">
+            <h1>
+              {mode === "login" ? "Welcome back!" : "Create your account"}
+            </h1>
+            <p>
+              {mode === "login"
+                ? "Sign in to your Procurement Analytics workspace"
+                : "Enter your details to access ProcureIQ"}
+            </p>
+          </div>
+        </div>
+
+        <div className="card-body">
+          <form className="form" onSubmit={handleSubmit} noValidate>
+            {mode === "login" ? (
+              <>
+                <div className="field">
+                  <label htmlFor="email">Email / Username</label>
+                  <input
+                    id="email"
+                    type="email"
+                    className={fieldErrors.email ? "input-error" : ""}
+                    placeholder="Enter your email or username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                  {fieldErrors.email && (
+                    <span className="field-error">{fieldErrors.email}</span>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label htmlFor="password">Password</label>
+                  <input
+                    id="password"
+                    type="password"
+                    className={fieldErrors.password ? "input-error" : ""}
+                    placeholder="••••••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  {fieldErrors.password && (
+                    <span className="field-error">{fieldErrors.password}</span>
+                  )}
+                </div>
+
+                <div className="options-row">
+                  <label className="remember-label">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                    />
+                    Remember me
+                  </label>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() =>
+                      setError("Password reset is not configured in local dev.")
+                    }
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+
+                <button
+                  className="submit-btn login-btn"
+                  type="submit"
+                  disabled={loading}
+                >
+                  {loading ? "Signing in..." : "Login"}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="field">
+                  <label htmlFor="name">Full Name</label>
+                  <input
+                    id="name"
+                    type="text"
+                    className={fieldErrors.name ? "input-error" : ""}
+                    placeholder="Enter your full name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                  {fieldErrors.name && (
+                    <span className="field-error">{fieldErrors.name}</span>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label htmlFor="email">Email Address</label>
+                  <input
+                    id="email"
+                    type="email"
+                    className={fieldErrors.email ? "input-error" : ""}
+                    placeholder="name@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                  {fieldErrors.email && (
+                    <span className="field-error">{fieldErrors.email}</span>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label htmlFor="phone">Phone Number</label>
+                  <input
+                    id="phone"
+                    type="tel"
+                    className={fieldErrors.phone ? "input-error" : ""}
+                    placeholder="Enter phone number"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
+                  {fieldErrors.phone && (
+                    <span className="field-error">{fieldErrors.phone}</span>
+                  )}
+                </div>
+
+                <div className="form-row-2">
+                  <div className="field">
+                    <label htmlFor="password">Password</label>
+                    <input
+                      id="password"
+                      type="password"
+                      className={fieldErrors.password ? "input-error" : ""}
+                      placeholder="Create password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    {fieldErrors.password && (
+                      <span className="field-error">{fieldErrors.password}</span>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="confirmPassword">Confirm Password</label>
+                    <input
+                      id="confirmPassword"
+                      type="password"
+                      className={fieldErrors.confirmPassword ? "input-error" : ""}
+                      placeholder="Re-enter password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                    />
+                    {fieldErrors.confirmPassword && (
+                      <span className="field-error">
+                        {fieldErrors.confirmPassword}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  className="submit-btn register-btn"
+                  type="submit"
+                  disabled={loading}
+                >
+                  {loading ? "Creating account..." : "Create Account"}
+                </button>
+              </>
+            )}
+          </form>
+
+          <div className={`switch-footer ${mode === "register" ? "teal" : ""}`}>
+            {mode === "login" ? (
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => switchMode("register")}
+              >
+                New here? Create an account
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="link-btn teal"
+                onClick={() => switchMode("login")}
+              >
+                Already have an account? Sign in
+              </button>
+            )}
+          </div>
+
+          {error && <p className="error-text">{error}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
