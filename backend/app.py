@@ -65,32 +65,6 @@ def init_db():
                 )
                 """
             )
-
-            cur.execute("SELECT COUNT(*) AS cnt FROM suppliers")
-            if cur.fetchone()["cnt"] == 0:
-                cur.executemany(
-                    "INSERT INTO suppliers (name, category, delivery_score, quality_score, compliance_score, contract_status) VALUES (%s, %s, %s, %s, %s, %s)",
-                    [
-                        ("Apex Industrial", "Raw Materials", 94, 96, 98, "Active"),
-                        ("Nova Logistics", "Logistics", 88, 91, 95, "Active"),
-                        ("Vertex Tech Supply", "IT & Hardware", 92, 89, 90, "Active"),
-                        ("Metro Office Co", "Office Supplies", 76, 82, 74, "Review"),
-                    ],
-                )
-
-            cur.execute("SELECT COUNT(*) AS cnt FROM purchase_orders")
-            if cur.fetchone()["cnt"] == 0:
-                now = datetime.now(timezone.utc).isoformat()
-                cur.executemany(
-                    "INSERT INTO purchase_orders (po_number, supplier_name, category, amount, on_contract, status, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                    [
-                        ("PO-2026-101", "Apex Industrial", "Raw Materials", 48500, 1, "Delivered", now),
-                        ("PO-2026-102", "Nova Logistics", "Logistics", 19200, 1, "In Transit", now),
-                        ("PO-2026-103", "Metro Office Co", "Office Supplies", 8400, 0, "Flagged (Maverick)", now),
-                        ("PO-2026-104", "Vertex Tech Supply", "IT & Hardware", 32000, 1, "Approved", now),
-                        ("PO-2026-105", "Off-Catalog Vendor", "IT & Hardware", 11500, 0, "Flagged (Maverick)", now),
-                    ],
-                )
         conn.commit()
 
 
@@ -231,22 +205,44 @@ def procurement_summary():
             cur.execute("SELECT * FROM suppliers ORDER BY id ASC")
             suppliers = cur.fetchall()
 
-    total_spend = sum(p["amount"] for p in pos)
-    maverick_spend = sum(p["amount"] for p in pos if p["on_contract"] == 0)
-    estimated_savings = round(maverick_spend * 0.18 + total_spend * 0.04, 2)
+            cur.execute(
+                """
+                SELECT
+                    COALESCE(SUM(NULLIF("Cost", '')::DOUBLE PRECISION), 0) AS total_cost,
+                    COALESCE(SUM(NULLIF("Sales", '')::DOUBLE PRECISION), 0) AS total_sales,
+                    COALESCE(SUM(NULLIF("Profit", '')::DOUBLE PRECISION), 0) AS total_profit,
+                    COUNT(*) AS order_count
+                FROM "Fact_Sales"
+                """
+            )
+            fact_stats = cur.fetchone()
 
-    category_totals = {}
-    for p in pos:
-        category_totals[p["category"]] = category_totals.get(p["category"], 0) + p["amount"]
+            cur.execute(
+                """
+                SELECT p."Category" AS category,
+                       COALESCE(SUM(NULLIF(f."Cost", '')::DOUBLE PRECISION), 0) AS amount
+                FROM "Fact_Sales" f
+                JOIN "Dim_Products" p ON f."Product_ID" = p."Product_ID"
+                GROUP BY p."Category"
+                ORDER BY amount DESC
+                """
+            )
+            cat_rows = cur.fetchall()
+
+    po_spend = sum(p["amount"] for p in pos)
+    total_spend = round((fact_stats["total_cost"] or 0) + po_spend, 2)
+    maverick_spend = sum(p["amount"] for p in pos if p["on_contract"] == 0)
+    estimated_savings = round((fact_stats["total_profit"] or 0) * 0.05 + maverick_spend * 0.18, 2)
 
     return jsonify(
         {
             "total_spend": total_spend,
             "maverick_spend": maverick_spend,
             "estimated_savings": estimated_savings,
-            "active_pos": len(pos),
+            "active_pos": (fact_stats["order_count"] or 0) + len(pos),
             "category_spend": [
-                {"category": k, "amount": v} for k, v in category_totals.items()
+                {"category": r["category"], "amount": round(r["amount"], 2)}
+                for r in cat_rows
             ],
             "suppliers": [dict(s) for s in suppliers],
             "purchase_orders": [dict(p) for p in pos],
