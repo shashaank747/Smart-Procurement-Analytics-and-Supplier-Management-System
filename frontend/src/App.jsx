@@ -123,7 +123,14 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const text = await res.text();
+      let data = {};
+      try {
+        data = JSON.parse(text);
+      } catch {
+        setError(`Backend returned ${res.status} (non-JSON). Check Vercel logs & DATABASE_URL.`);
+        return;
+      }
 
       if (!res.ok) {
         if (data.field) {
