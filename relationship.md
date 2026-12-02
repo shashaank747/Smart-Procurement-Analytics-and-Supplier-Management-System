@@ -69,3 +69,32 @@ erDiagram
 ### Analytics & Monitoring
 - **`Supplier_KPIs`** (`KPIID` PK) → linked to `Suppliers` (`SupplierID`) for delivery, quality, and compliance tracking.
 - **`Alerts_Savings`** (`AlertID` PK) → linked to `Purchase_Orders` (`POID`) and `Suppliers` (`SupplierID`) for maverick buying and cost-savings alerts.
+
+---
+
+## 3. Power BI Dashboard Relationships (Cardinality)
+
+Use these exact relationships in **Power BI → Model View**:
+
+| From Table (One / Dimension) | Column | To Table (Many / Fact) | Column | Cardinality | Cross-Filter |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `Departments` | `DepartmentID` | `Requisitions` | `DepartmentID` | **One-to-Many (1:\*)** | Single |
+| `Departments` | `DepartmentID` | `Purchase_Orders` | `DepartmentID` | **One-to-Many (1:\*)** | Single |
+| `Categories` | `CategoryID` | `Items` | `CategoryID` | **One-to-Many (1:\*)** | Single |
+| `Items` | `ItemID` | `Req_Lines` | `ItemID` | **One-to-Many (1:\*)** | Single |
+| `Items` | `ItemID` | `PO_Lines` | `ItemID` | **One-to-Many (1:\*)** | Single |
+| `Suppliers` | `SupplierID` | `Contracts` | `SupplierID` | **One-to-Many (1:\*)** | Single |
+| `Suppliers` | `SupplierID` | `Purchase_Orders` | `SupplierID` | **One-to-Many (1:\*)** | Single |
+| `Suppliers` | `SupplierID` | `Supplier_KPIs` | `SupplierID` | **One-to-Many (1:\*)** | Single |
+| `Suppliers` | `SupplierID` | `Alerts_Savings` | `SupplierID` | **One-to-Many (1:\*)** | Single |
+| `Contracts` | `ContractID` | `Purchase_Orders` | `ContractID` | **One-to-Many (1:\*)** | Single |
+| `Requisitions` | `RequisitionID` | `Req_Lines` | `RequisitionID` | **One-to-Many (1:\*)** | Single |
+| `Requisitions` | `RequisitionID` | `Approvals` | `RequisitionID` | **One-to-One (1:1)** | Both |
+| `Requisitions` | `RequisitionID` | `Purchase_Orders` | `RequisitionID` | **One-to-Many (1:\*)** | Single |
+| `Purchase_Orders` | `POID` | `PO_Lines` | `POID` | **One-to-Many (1:\*)** | Single |
+| `Purchase_Orders` | `POID` | `Goods_Receipts` | `POID` | **One-to-Many (1:\*)** | Single |
+| `Purchase_Orders` | `POID` | `Invoices` | `POID` | **One-to-Many (1:\*)** | Single |
+| `Purchase_Orders` | `POID` | `Alerts_Savings` | `POID` | **One-to-Many (1:\*)** | Single |
+| `Goods_Receipts` | `ReceiptID` | `Quality_Inspections` | `ReceiptID` | **One-to-Many (1:\*)** | Single |
+| `Invoices` | `InvoiceID` | `Invoice_Lines` | `InvoiceID` | **One-to-Many (1:\*)** | Single |
+| `PO_Lines` | `POLineID` | `Invoice_Lines` | `POLineID` | **One-to-Many (1:\*)** | Single |
