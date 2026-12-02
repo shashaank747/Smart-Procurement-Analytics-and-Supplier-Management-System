@@ -23,8 +23,6 @@ export default function App() {
   const [user, setUser] = useState(null);
 
   const [summary, setSummary] = useState(null);
-  const [excelTables, setExcelTables] = useState(null);
-  const [activeTable, setActiveTable] = useState("Purchase_Orders");
   const [poSupplierId, setPoSupplierId] = useState("");
   const [poDepartmentId, setPoDepartmentId] = useState("");
   const [poStatus, setPoStatus] = useState("Open");
@@ -43,13 +41,6 @@ export default function App() {
             setPoDepartmentId(data.departments[0].DepartmentID);
           }
         }
-      })
-      .catch(() => {});
-
-    fetch(`${API_BASE}/excel/tables`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.tables) setExcelTables(data.tables);
       })
       .catch(() => {});
   };
@@ -200,17 +191,24 @@ export default function App() {
   };
 
   if (user) {
+    const userRole = user.role || "Procurement Officer";
     const maxCat = summary?.category_spend?.length
       ? Math.max(...summary.category_spend.map((c) => c.amount))
       : 1;
+
+    const showKPIs = ["Administrator", "Procurement Manager", "Finance Approver", "Data Analyst", "Auditor"].includes(userRole);
+    const showCategorySpend = ["Administrator", "Procurement Manager", "Finance Approver", "Data Analyst"].includes(userRole);
+    const showSuppliers = ["Administrator", "Procurement Manager", "Procurement Officer", "Data Analyst", "Auditor"].includes(userRole);
+    const showPOs = ["Administrator", "Procurement Manager", "Procurement Officer", "Finance Approver", "Auditor"].includes(userRole);
+    const canCreatePO = ["Administrator", "Procurement Manager", "Procurement Officer"].includes(userRole);
 
     return (
       <div className="proc-dashboard">
         <header className="proc-header">
           <div>
-            <h1>Smart Procurement Analytics & Supplier Management</h1>
+            <h1>{userRole} Portal — Smart Procurement</h1>
             <p>
-              Signed in as <strong>{user.name}</strong> ({user.role || "Procurement Analyst"})
+              Signed in as <strong>{user.name}</strong> ({userRole})
             </p>
           </div>
           <button type="button" className="nav-btn-outline" onClick={handleLogout}>
@@ -218,220 +216,193 @@ export default function App() {
           </button>
         </header>
 
-        <section className="kpi-grid">
-          <div className="kpi-card">
-            <div className="kpi-label">Total Spend</div>
-            <div className="kpi-value">
-              ₹{(summary?.total_spend || 0).toLocaleString("en-IN")}
-            </div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">Maverick (Off-Contract)</div>
-            <div className="kpi-value warn">
-              ₹{(summary?.maverick_spend || 0).toLocaleString("en-IN")}
-            </div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">Savings Opportunity</div>
-            <div className="kpi-value good">
-              ₹{(summary?.estimated_savings || 0).toLocaleString("en-IN")}
-            </div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">Purchase Orders</div>
-            <div className="kpi-value">{summary?.active_pos || 0}</div>
-          </div>
-        </section>
-
-        <section className="proc-grid-2">
-          <div className="panel-card">
-            <h2>Spend Analysis by Category</h2>
-            <div className="cat-bar-list">
-              {(summary?.category_spend || []).map((item) => (
-                <div key={item.category}>
-                  <div className="cat-bar-header">
-                    <span>{item.category}</span>
-                    <span>₹{item.amount.toLocaleString("en-IN")}</span>
-                  </div>
-                  <div className="cat-bar-track">
-                    <div
-                      className="cat-bar-fill"
-                      style={{ width: `${Math.round((item.amount / maxCat) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="panel-card">
-            <h2>Supplier Performance Scorecard</h2>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Supplier</th>
-                  <th>Delivery</th>
-                  <th>Quality</th>
-                  <th>Compliance</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(summary?.suppliers || []).slice(0, 8).map((s) => (
-                  <tr key={s.SupplierID}>
-                    <td>
-                      <strong>{s.SupplierName}</strong>
-                    </td>
-                    <td>{s.SupplierCategory}</td>
-                    <td>{s.InitialRating}</td>
-                    <td>{s.ComplianceStatus}</td>
-                    <td>
-                      <span
-                        className={`pill ${
-                          s.SupplierStatus === "Active" ? "pill-ok" : "pill-warn"
-                        }`}
-                      >
-                        {s.SupplierStatus}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="panel-card">
-          <h2>Purchase Orders & Maverick Buying Tracker</h2>
-          <form className="po-form-inline" onSubmit={handleCreatePO}>
-            <div className="field">
-              <label htmlFor="poSupplier">Supplier</label>
-              <select
-                id="poSupplier"
-                value={poSupplierId}
-                onChange={(e) => setPoSupplierId(e.target.value)}
-                required
-              >
-                {(summary?.suppliers || []).map((s) => (
-                  <option key={s.SupplierID} value={s.SupplierID}>
-                    {s.SupplierName}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="poDept">Department</label>
-              <select
-                id="poDept"
-                value={poDepartmentId}
-                onChange={(e) => setPoDepartmentId(e.target.value)}
-                required
-              >
-                {(summary?.departments || []).map((d) => (
-                  <option key={d.DepartmentID} value={d.DepartmentID}>
-                    {d.DepartmentName}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="poDate">Promised Date</label>
-              <input
-                id="poDate"
-                type="date"
-                value={poPromisedDate}
-                onChange={(e) => setPoPromisedDate(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="poStatus">Status</label>
-              <select
-                id="poStatus"
-                value={poStatus}
-                onChange={(e) => setPoStatus(e.target.value)}
-              >
-                <option value="Open">Open</option>
-                <option value="Approved">Approved</option>
-                <option value="Closed">Closed</option>
-              </select>
-            </div>
-            <button type="submit" className="nav-btn-primary" style={{ height: "42px" }}>
-              + Add PO
-            </button>
-          </form>
-
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>PO #</th>
-                <th>Supplier</th>
-                <th>Department</th>
-                <th>PO Date</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(summary?.purchase_orders || []).slice(0, 12).map((po) => (
-                <tr key={po.POID}>
-                  <td>
-                    <strong>{po.PONumber}</strong>
-                  </td>
-                  <td>{po.supplier_name}</td>
-                  <td>{po.department}</td>
-                  <td>{po.PODate}</td>
-                  <td>
-                    <span
-                      className={`pill ${po.POStatus === "Closed" || po.POStatus === "Approved" ? "pill-ok" : "pill-warn"}`}
-                    >
-                      {po.POStatus}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-
-        {excelTables && (
-          <section className="panel-card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginBottom: "1rem" }}>
-              <h2 style={{ margin: 0 }}>Excel Dataset: PowerBI_Dashboard_Dataset.xlsx</h2>
-              <div style={{ display: "flex", gap: "0.5rem" }}>
-                {Object.keys(excelTables).map((tName) => (
-                  <button
-                    key={tName}
-                    type="button"
-                    className={activeTable === tName ? "nav-btn-primary" : "nav-btn-outline"}
-                    onClick={() => setActiveTable(tName)}
-                  >
-                    {tName} ({excelTables[tName].total_rows})
-                  </button>
-                ))}
+        {showKPIs && (
+          <section className="kpi-grid">
+            <div className="kpi-card">
+              <div className="kpi-label">Total Spend</div>
+              <div className="kpi-value">
+                ₹{(summary?.total_spend || 0).toLocaleString("en-IN")}
               </div>
             </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Maverick (Off-Contract)</div>
+              <div className="kpi-value warn">
+                ₹{(summary?.maverick_spend || 0).toLocaleString("en-IN")}
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Savings Opportunity</div>
+              <div className="kpi-value good">
+                ₹{(summary?.estimated_savings || 0).toLocaleString("en-IN")}
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Purchase Orders</div>
+              <div className="kpi-value">{summary?.active_pos || 0}</div>
+            </div>
+          </section>
+        )}
 
-            {excelTables[activeTable] && (
-              <div style={{ overflowX: "auto" }}>
+        {(showCategorySpend || showSuppliers) && (
+          <section className="proc-grid-2">
+            {showCategorySpend && (
+              <div className="panel-card">
+                <h2>Spend Analysis by Category</h2>
+                <div className="cat-bar-list">
+                  {(summary?.category_spend || []).map((item) => (
+                    <div key={item.category}>
+                      <div className="cat-bar-header">
+                        <span>{item.category}</span>
+                        <span>{item.amount} POs</span>
+                      </div>
+                      <div className="cat-bar-track">
+                        <div
+                          className="cat-bar-fill"
+                          style={{ width: `${Math.round((item.amount / maxCat) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {showSuppliers && (
+              <div className="panel-card">
+                <h2>Supplier Performance & Compliance</h2>
                 <table className="data-table">
                   <thead>
                     <tr>
-                      {excelTables[activeTable].columns.slice(0, 8).map((col) => (
-                        <th key={col}>{col}</th>
-                      ))}
+                      <th>Supplier</th>
+                      <th>Category</th>
+                      <th>Rating</th>
+                      <th>Compliance</th>
+                      <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {excelTables[activeTable].rows.slice(0, 15).map((row, idx) => (
-                      <tr key={idx}>
-                        {excelTables[activeTable].columns.slice(0, 8).map((col) => (
-                          <td key={col}>{String(row[col] ?? "")}</td>
-                        ))}
+                    {(summary?.suppliers || []).slice(0, 6).map((s) => (
+                      <tr key={s.SupplierID}>
+                        <td>
+                          <strong>{s.SupplierName}</strong>
+                        </td>
+                        <td>{s.SupplierCategory}</td>
+                        <td>{s.InitialRating}</td>
+                        <td>{s.ComplianceStatus}</td>
+                        <td>
+                          <span
+                            className={`pill ${
+                              s.SupplierStatus === "Active" ? "pill-ok" : "pill-warn"
+                            }`}
+                          >
+                            {s.SupplierStatus}
+                          </span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
+          </section>
+        )}
+
+        {showPOs && (
+          <section className="panel-card">
+            <h2>Purchase Orders & Approvals</h2>
+            {canCreatePO && (
+              <form className="po-form-inline" onSubmit={handleCreatePO}>
+                <div className="field">
+                  <label htmlFor="poSupplier">Supplier</label>
+                  <select
+                    id="poSupplier"
+                    value={poSupplierId}
+                    onChange={(e) => setPoSupplierId(e.target.value)}
+                    required
+                  >
+                    {(summary?.suppliers || []).map((s) => (
+                      <option key={s.SupplierID} value={s.SupplierID}>
+                        {s.SupplierName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="poDept">Department</label>
+                  <select
+                    id="poDept"
+                    value={poDepartmentId}
+                    onChange={(e) => setPoDepartmentId(e.target.value)}
+                    required
+                  >
+                    {(summary?.departments || []).map((d) => (
+                      <option key={d.DepartmentID} value={d.DepartmentID}>
+                        {d.DepartmentName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="poDate">Promised Date</label>
+                  <input
+                    id="poDate"
+                    type="date"
+                    value={poPromisedDate}
+                    onChange={(e) => setPoPromisedDate(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="poStatus">Status</label>
+                  <select
+                    id="poStatus"
+                    value={poStatus}
+                    onChange={(e) => setPoStatus(e.target.value)}
+                  >
+                    <option value="Open">Open</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Closed">Closed</option>
+                  </select>
+                </div>
+                <button type="submit" className="nav-btn-primary" style={{ height: "42px" }}>
+                  + Add PO
+                </button>
+              </form>
+            )}
+
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>PO #</th>
+                  <th>Supplier</th>
+                  <th>Department</th>
+                  <th>PO Date</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(summary?.purchase_orders || []).slice(0, 10).map((po) => (
+                  <tr key={po.POID}>
+                    <td>
+                      <strong>{po.PONumber}</strong>
+                    </td>
+                    <td>{po.supplier_name}</td>
+                    <td>{po.department}</td>
+                    <td>{po.PODate}</td>
+                    <td>
+                      <span
+                        className={`pill ${
+                          po.POStatus === "Closed" || po.POStatus === "Approved"
+                            ? "pill-ok"
+                            : "pill-warn"
+                        }`}
+                      >
+                        {po.POStatus}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </section>
         )}
       </div>
