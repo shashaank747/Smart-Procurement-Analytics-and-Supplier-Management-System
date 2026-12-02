@@ -42,33 +42,6 @@ def init_db():
             )
             cur.execute(
                 """
-                CREATE TABLE IF NOT EXISTS suppliers (
-                    id SERIAL PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    category TEXT NOT NULL,
-                    delivery_score INTEGER NOT NULL,
-                    quality_score INTEGER NOT NULL,
-                    compliance_score INTEGER NOT NULL,
-                    contract_status TEXT NOT NULL
-                )
-                """
-            )
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS purchase_orders (
-                    id SERIAL PRIMARY KEY,
-                    po_number TEXT UNIQUE NOT NULL,
-                    supplier_name TEXT NOT NULL,
-                    category TEXT NOT NULL,
-                    amount DOUBLE PRECISION NOT NULL,
-                    on_contract INTEGER NOT NULL DEFAULT 1,
-                    status TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                )
-                """
-            )
-            cur.execute(
-                """
                 INSERT INTO users (name, email, phone, role, password_hash, created_at)
                 VALUES (%s, %s, %s, %s, %s, %s)
                 ON CONFLICT (email) DO UPDATE SET
