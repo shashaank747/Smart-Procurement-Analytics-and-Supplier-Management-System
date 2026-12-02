@@ -256,7 +256,7 @@ def procurement_summary():
 
             cur.execute(
                 """
-                SELECT COALESCE(SUM(NULLIF("InvoiceAmountINR", '')::DOUBLE PRECISION), 0) AS total_spend
+                SELECT COALESCE(SUM(NULLIF("InvoiceAmount", '')::DOUBLE PRECISION), 0) AS total_spend
                 FROM "Invoices"
                 """
             )
