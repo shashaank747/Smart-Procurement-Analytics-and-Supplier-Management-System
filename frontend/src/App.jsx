@@ -12,7 +12,7 @@ export default function App() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [role] = useState("Procurement Analyst");
+  const [role, setRole] = useState("Procurement Officer");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
@@ -642,19 +642,37 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="field">
-                  <label htmlFor="phone">Phone Number</label>
-                  <input
-                    id="phone"
-                    type="tel"
-                    className={fieldErrors.phone ? "input-error" : ""}
-                    placeholder="Enter phone number"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                  />
-                  {fieldErrors.phone && (
-                    <span className="field-error">{fieldErrors.phone}</span>
-                  )}
+                <div className="form-row-2">
+                  <div className="field">
+                    <label htmlFor="phone">Phone Number</label>
+                    <input
+                      id="phone"
+                      type="tel"
+                      className={fieldErrors.phone ? "input-error" : ""}
+                      placeholder="Enter phone number"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                    />
+                    {fieldErrors.phone && (
+                      <span className="field-error">{fieldErrors.phone}</span>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="role">Role</label>
+                    <select
+                      id="role"
+                      value={role}
+                      onChange={(e) => setRole(e.target.value)}
+                    >
+                      <option value="Administrator">Administrator</option>
+                      <option value="Procurement Manager">Procurement Manager</option>
+                      <option value="Procurement Officer">Procurement Officer</option>
+                      <option value="Finance Approver">Finance Approver</option>
+                      <option value="Data Analyst">Data Analyst</option>
+                      <option value="Auditor">Auditor</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="form-row-2">
