@@ -67,6 +67,23 @@ def init_db():
                 )
                 """
             )
+            cur.execute(
+                """
+                INSERT INTO users (name, email, phone, role, password_hash, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (email) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    role = EXCLUDED.role
+                """,
+                (
+                    "Admin User",
+                    "admin@demo.in",
+                    "0000000000",
+                    "Administrator",
+                    generate_password_hash("admin123"),
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
         conn.commit()
 
 
