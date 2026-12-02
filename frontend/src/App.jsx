@@ -672,6 +672,9 @@ export default function App() {
                       placeholder="Create password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      onCopy={(e) => e.preventDefault()}
+                      onCut={(e) => e.preventDefault()}
+                      onPaste={(e) => e.preventDefault()}
                     />
                     {fieldErrors.password && (
                       <span className="field-error">{fieldErrors.password}</span>
@@ -687,6 +690,9 @@ export default function App() {
                       placeholder="Re-enter password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
+                      onCopy={(e) => e.preventDefault()}
+                      onCut={(e) => e.preventDefault()}
+                      onPaste={(e) => e.preventDefault()}
                     />
                     {fieldErrors.confirmPassword && (
                       <span className="field-error">
