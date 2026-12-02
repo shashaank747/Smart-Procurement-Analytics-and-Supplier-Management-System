@@ -24,17 +24,25 @@ export default function App() {
 
   const [summary, setSummary] = useState(null);
   const [excelTables, setExcelTables] = useState(null);
-  const [activeTable, setActiveTable] = useState("Fact_Sales");
-  const [poSupplier, setPoSupplier] = useState("Apex Industrial");
-  const [poCategory, setPoCategory] = useState("Raw Materials");
-  const [poAmount, setPoAmount] = useState("");
-  const [poContract, setPoContract] = useState("on");
+  const [activeTable, setActiveTable] = useState("Purchase_Orders");
+  const [poSupplierId, setPoSupplierId] = useState("");
+  const [poDepartmentId, setPoDepartmentId] = useState("");
+  const [poStatus, setPoStatus] = useState("Open");
+  const [poPromisedDate, setPoPromisedDate] = useState("");
 
   const loadSummary = () => {
     fetch(`${API_BASE}/procurement/summary`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data) setSummary(data);
+        if (data) {
+          setSummary(data);
+          if (data.suppliers?.length && !poSupplierId) {
+            setPoSupplierId(data.suppliers[0].SupplierID);
+          }
+          if (data.departments?.length && !poDepartmentId) {
+            setPoDepartmentId(data.departments[0].DepartmentID);
+          }
+        }
       })
       .catch(() => {});
 
@@ -157,21 +165,21 @@ export default function App() {
 
   const handleCreatePO = async (e) => {
     e.preventDefault();
-    if (!poAmount || Number(poAmount) <= 0) return;
+    if (!poSupplierId || !poDepartmentId) return;
 
     const res = await fetch(`${API_BASE}/purchase-orders`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        supplier_name: poSupplier,
-        category: poCategory,
-        amount: Number(poAmount),
-        on_contract: poContract === "on",
+        supplier_id: poSupplierId,
+        department_id: poDepartmentId,
+        po_status: poStatus,
+        promised_date: poPromisedDate,
       }),
     });
 
     if (res.ok) {
-      setPoAmount("");
+      setPoPromisedDate("");
       loadSummary();
     }
   };
@@ -269,21 +277,21 @@ export default function App() {
                 </tr>
               </thead>
               <tbody>
-                {(summary?.suppliers || []).map((s) => (
-                  <tr key={s.id}>
+                {(summary?.suppliers || []).slice(0, 8).map((s) => (
+                  <tr key={s.SupplierID}>
                     <td>
-                      <strong>{s.name}</strong>
+                      <strong>{s.SupplierName}</strong>
                     </td>
-                    <td>{s.delivery_score}%</td>
-                    <td>{s.quality_score}%</td>
-                    <td>{s.compliance_score}%</td>
+                    <td>{s.SupplierCategory}</td>
+                    <td>{s.InitialRating}</td>
+                    <td>{s.ComplianceStatus}</td>
                     <td>
                       <span
                         className={`pill ${
-                          s.contract_status === "Active" ? "pill-ok" : "pill-warn"
+                          s.SupplierStatus === "Active" ? "pill-ok" : "pill-warn"
                         }`}
                       >
-                        {s.contract_status}
+                        {s.SupplierStatus}
                       </span>
                     </td>
                   </tr>
@@ -298,48 +306,53 @@ export default function App() {
           <form className="po-form-inline" onSubmit={handleCreatePO}>
             <div className="field">
               <label htmlFor="poSupplier">Supplier</label>
-              <input
-                id="poSupplier"
-                type="text"
-                value={poSupplier}
-                onChange={(e) => setPoSupplier(e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="poCategory">Category</label>
               <select
-                id="poCategory"
-                value={poCategory}
-                onChange={(e) => setPoCategory(e.target.value)}
+                id="poSupplier"
+                value={poSupplierId}
+                onChange={(e) => setPoSupplierId(e.target.value)}
+                required
               >
-                <option value="Raw Materials">Raw Materials</option>
-                <option value="Logistics">Logistics</option>
-                <option value="IT & Hardware">IT & Hardware</option>
-                <option value="Office Supplies">Office Supplies</option>
+                {(summary?.suppliers || []).map((s) => (
+                  <option key={s.SupplierID} value={s.SupplierID}>
+                    {s.SupplierName}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="field">
-              <label htmlFor="poAmount">Amount (₹)</label>
-              <input
-                id="poAmount"
-                type="number"
-                min="1"
-                placeholder="5000"
-                value={poAmount}
-                onChange={(e) => setPoAmount(e.target.value)}
+              <label htmlFor="poDept">Department</label>
+              <select
+                id="poDept"
+                value={poDepartmentId}
+                onChange={(e) => setPoDepartmentId(e.target.value)}
                 required
+              >
+                {(summary?.departments || []).map((d) => (
+                  <option key={d.DepartmentID} value={d.DepartmentID}>
+                    {d.DepartmentName}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="poDate">Promised Date</label>
+              <input
+                id="poDate"
+                type="date"
+                value={poPromisedDate}
+                onChange={(e) => setPoPromisedDate(e.target.value)}
               />
             </div>
             <div className="field">
-              <label htmlFor="poContract">Contract</label>
+              <label htmlFor="poStatus">Status</label>
               <select
-                id="poContract"
-                value={poContract}
-                onChange={(e) => setPoContract(e.target.value)}
+                id="poStatus"
+                value={poStatus}
+                onChange={(e) => setPoStatus(e.target.value)}
               >
-                <option value="on">On-Contract</option>
-                <option value="off">Off-Contract (Maverick)</option>
+                <option value="Open">Open</option>
+                <option value="Approved">Approved</option>
+                <option value="Closed">Closed</option>
               </select>
             </div>
             <button type="submit" className="nav-btn-primary" style={{ height: "42px" }}>
@@ -352,25 +365,25 @@ export default function App() {
               <tr>
                 <th>PO #</th>
                 <th>Supplier</th>
-                <th>Category</th>
-                <th>Amount</th>
+                <th>Department</th>
+                <th>PO Date</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              {(summary?.purchase_orders || []).map((po) => (
-                <tr key={po.id}>
+              {(summary?.purchase_orders || []).slice(0, 12).map((po) => (
+                <tr key={po.POID}>
                   <td>
-                    <strong>{po.po_number}</strong>
+                    <strong>{po.PONumber}</strong>
                   </td>
                   <td>{po.supplier_name}</td>
-                  <td>{po.category}</td>
-                  <td>₹{po.amount.toLocaleString("en-IN")}</td>
+                  <td>{po.department}</td>
+                  <td>{po.PODate}</td>
                   <td>
                     <span
-                      className={`pill ${po.on_contract ? "pill-ok" : "pill-warn"}`}
+                      className={`pill ${po.POStatus === "Closed" || po.POStatus === "Approved" ? "pill-ok" : "pill-warn"}`}
                     >
-                      {po.status}
+                      {po.POStatus}
                     </span>
                   </td>
                 </tr>

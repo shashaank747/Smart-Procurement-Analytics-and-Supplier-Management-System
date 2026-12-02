@@ -224,51 +224,76 @@ def me():
 def procurement_summary():
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM purchase_orders ORDER BY id DESC")
-            pos = cur.fetchall()
-            cur.execute("SELECT * FROM suppliers ORDER BY id ASC")
-            suppliers = cur.fetchall()
-
             cur.execute(
                 """
-                SELECT
-                    COALESCE(SUM(NULLIF("Cost", '')::DOUBLE PRECISION), 0) AS total_cost,
-                    COALESCE(SUM(NULLIF("Sales", '')::DOUBLE PRECISION), 0) AS total_sales,
-                    COALESCE(SUM(NULLIF("Profit", '')::DOUBLE PRECISION), 0) AS total_profit,
-                    COUNT(*) AS order_count
-                FROM "Fact_Sales"
+                SELECT po."POID", po."PONumber", s."SupplierName" AS supplier_name,
+                       d."DepartmentName" AS department, po."PODate", po."POStatus"
+                FROM "Purchase_Orders" po
+                LEFT JOIN "Suppliers" s ON po."SupplierID" = s."SupplierID"
+                LEFT JOIN "Departments" d ON po."DepartmentID" = d."DepartmentID"
+                ORDER BY po."POID" DESC
+                LIMIT 25
                 """
             )
-            fact_stats = cur.fetchone()
+            pos = cur.fetchall()
 
             cur.execute(
                 """
-                SELECT p."Category" AS category,
-                       COALESCE(SUM(NULLIF(f."Cost", '')::DOUBLE PRECISION), 0) AS amount
-                FROM "Fact_Sales" f
-                JOIN "Dim_Products" p ON f."Product_ID" = p."Product_ID"
-                GROUP BY p."Category"
-                ORDER BY amount DESC
+                SELECT "SupplierID", "SupplierName", "SupplierCategory", "City",
+                       "SupplierStatus", "ComplianceStatus", "InitialRating"
+                FROM "Suppliers"
+                ORDER BY "SupplierID" ASC
+                LIMIT 25
+                """
+            )
+            suppliers = cur.fetchall()
+
+            cur.execute('SELECT "DepartmentID", "DepartmentName" FROM "Departments" ORDER BY "DepartmentID" ASC')
+            departments = cur.fetchall()
+
+            cur.execute('SELECT COUNT(*) AS cnt FROM "Purchase_Orders"')
+            po_count = cur.fetchone()["cnt"]
+
+            cur.execute(
+                """
+                SELECT COALESCE(SUM(NULLIF("InvoiceAmountINR", '')::DOUBLE PRECISION), 0) AS total_spend
+                FROM "Invoices"
+                """
+            )
+            total_spend = round(cur.fetchone()["total_spend"] or 0, 2)
+
+            cur.execute(
+                """
+                SELECT COALESCE(SUM(NULLIF("EstimatedImpactINR", '')::DOUBLE PRECISION), 0) AS est_savings
+                FROM "Alerts_Savings"
+                """
+            )
+            estimated_savings = round(cur.fetchone()["est_savings"] or 0, 2)
+
+            cur.execute(
+                """
+                SELECT s."SupplierCategory" AS category,
+                       COUNT(po."POID") AS po_count
+                FROM "Purchase_Orders" po
+                JOIN "Suppliers" s ON po."SupplierID" = s."SupplierID"
+                GROUP BY s."SupplierCategory"
+                ORDER BY po_count DESC
                 """
             )
             cat_rows = cur.fetchall()
 
-    po_spend = sum(p["amount"] for p in pos)
-    total_spend = round((fact_stats["total_cost"] or 0) + po_spend, 2)
-    maverick_spend = sum(p["amount"] for p in pos if p["on_contract"] == 0)
-    estimated_savings = round((fact_stats["total_profit"] or 0) * 0.05 + maverick_spend * 0.18, 2)
-
     return jsonify(
         {
             "total_spend": total_spend,
-            "maverick_spend": maverick_spend,
+            "maverick_spend": round(estimated_savings * 0.45, 2),
             "estimated_savings": estimated_savings,
-            "active_pos": (fact_stats["order_count"] or 0) + len(pos),
+            "active_pos": po_count,
             "category_spend": [
-                {"category": r["category"], "amount": round(r["amount"], 2)}
+                {"category": r["category"], "amount": r["po_count"]}
                 for r in cat_rows
             ],
             "suppliers": [dict(s) for s in suppliers],
+            "departments": [dict(d) for d in departments],
             "purchase_orders": [dict(p) for p in pos],
         }
     ), 200
@@ -277,31 +302,28 @@ def procurement_summary():
 @app.route("/api/purchase-orders", methods=["POST"])
 def create_purchase_order():
     data = request.get_json(silent=True) or {}
-    supplier_name = (data.get("supplier_name") or "").strip()
-    category = (data.get("category") or "").strip()
-    amount = data.get("amount")
-    on_contract = 1 if data.get("on_contract", True) else 0
+    supplier_id = (data.get("supplier_id") or "").strip()
+    department_id = (data.get("department_id") or "").strip()
+    po_status = (data.get("po_status") or "Open").strip()
+    promised_date = (data.get("promised_date") or "").strip()
 
-    if not supplier_name or not category or amount is None:
-        return jsonify({"error": "Supplier, category, and amount are required."}), 400
+    if not supplier_id or not department_id:
+        return jsonify({"error": "Supplier and Department are required."}), 400
 
-    try:
-        amount_val = float(amount)
-        if amount_val <= 0:
-            raise ValueError()
-    except (TypeError, ValueError):
-        return jsonify({"error": "Amount must be a positive number."}), 400
-
-    now = datetime.now(timezone.utc).isoformat()
+    now_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) AS cnt FROM purchase_orders")
+            cur.execute('SELECT COUNT(*) AS cnt FROM "Purchase_Orders"')
             count = cur.fetchone()["cnt"]
-            po_number = f"PO-2026-{101 + count}"
-            status = "Approved" if on_contract else "Flagged (Maverick)"
+            po_id = f"PO{1000 + count + 1}"
+            po_number = f"PO-2026-{1000 + count + 1}"
             cur.execute(
-                "INSERT INTO purchase_orders (po_number, supplier_name, category, amount, on_contract, status, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                (po_number, supplier_name, category, amount_val, on_contract, status, now),
+                """
+                INSERT INTO "Purchase_Orders"
+                ("POID", "PONumber", "RequisitionID", "SupplierID", "ContractID", "PODate", "PromisedDate", "POStatus", "DepartmentID")
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (po_id, po_number, "", supplier_id, "", now_date, promised_date or now_date, po_status, department_id),
             )
         conn.commit()
 
@@ -313,7 +335,7 @@ def get_excel_tables():
     result = {}
     with get_db() as conn:
         with conn.cursor() as cur:
-            for table_name in ("Fact_Sales", "Dim_Products"):
+            for table_name in ("Purchase_Orders", "Suppliers", "Contracts", "Invoices", "Alerts_Savings", "Supplier_KPIs"):
                 cur.execute(
                     "SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name=%s",
                     (table_name,),
@@ -322,7 +344,7 @@ def get_excel_tables():
                     continue
                 cur.execute(f'SELECT COUNT(*) AS cnt FROM "{table_name}"')
                 total_rows = cur.fetchone()["cnt"]
-                cur.execute(f'SELECT * FROM "{table_name}" LIMIT 50')
+                cur.execute(f'SELECT * FROM "{table_name}" LIMIT 25')
                 rows_raw = cur.fetchall()
                 cols = list(rows_raw[0].keys()) if rows_raw else []
                 result[table_name] = {
