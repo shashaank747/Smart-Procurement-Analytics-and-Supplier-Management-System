@@ -92,8 +92,8 @@ export default function App() {
       const digits = phone.replace(/\D/g, "");
       if (!phone.trim()) {
         errs.phone = "Phone Number is required.";
-      } else if (digits.length < 10 || digits.length > 15) {
-        errs.phone = "Enter 10 to 15 digits.";
+      } else if (digits.length !== 10) {
+        errs.phone = "Phone number must be exactly 10 digits.";
       }
       if (!password) {
         errs.password = "Password is required.";
@@ -661,10 +661,13 @@ export default function App() {
                     <input
                       id="phone"
                       type="tel"
+                      maxLength={10}
                       className={fieldErrors.phone ? "input-error" : ""}
-                      placeholder="Enter phone number"
+                      placeholder="10-digit phone number"
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      onChange={(e) =>
+                        setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
+                      }
                     />
                     {fieldErrors.phone && (
                       <span className="field-error">{fieldErrors.phone}</span>

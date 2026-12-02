@@ -111,8 +111,8 @@ def register():
     if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
         return jsonify({"error": "Please enter a valid email address.", "field": "email"}), 400
     digits_only = re.sub(r"\D", "", phone)
-    if len(digits_only) < 10 or len(digits_only) > 15:
-        return jsonify({"error": "Phone number must be 10 to 15 digits.", "field": "phone"}), 400
+    if len(digits_only) != 10:
+        return jsonify({"error": "Phone number must be exactly 10 digits.", "field": "phone"}), 400
     if len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters.", "field": "password"}), 400
 
