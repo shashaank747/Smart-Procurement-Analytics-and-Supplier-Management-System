@@ -356,6 +356,11 @@ def get_excel_tables():
     return jsonify({"tables": result}), 200
 
 
-if __name__ == "__main__":
+try:
     init_db()
+except Exception:
+    pass
+
+
+if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=True)
