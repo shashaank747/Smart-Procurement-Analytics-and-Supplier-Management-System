@@ -103,9 +103,13 @@ def register():
     try:
         with get_db() as conn:
             with conn.cursor() as cur:
+                cur.execute('SELECT "DepartmentID" FROM "Departments" ORDER BY RANDOM() LIMIT 1')
+                dept_row = cur.fetchone()
+                department_id = dept_row["DepartmentID"] if dept_row else None
+
                 cur.execute(
-                    "INSERT INTO users (name, email, phone, role, password_hash, created_at) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-                    (name, email, phone, role, password_hash, created_at),
+                    "INSERT INTO users (name, email, phone, role, department_id, password_hash, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                    (name, email, phone, role, department_id, password_hash, created_at),
                 )
                 user_id = cur.fetchone()["id"]
             conn.commit()
