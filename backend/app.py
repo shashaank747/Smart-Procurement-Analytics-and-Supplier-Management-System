@@ -35,11 +35,13 @@ def init_db():
                     email TEXT UNIQUE NOT NULL,
                     phone TEXT DEFAULT '',
                     role TEXT DEFAULT 'Student',
+                    department_id INTEGER,
                     password_hash TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 )
                 """
             )
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS department_id INTEGER")
             cur.execute(
                 """
                 UPDATE users
