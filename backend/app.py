@@ -30,30 +30,30 @@ def init_db():
             cur.execute(
                 """
                 CREATE TABLE IF NOT EXISTS users (
-                    id SERIAL PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    email TEXT UNIQUE NOT NULL,
+                    "UserID" SERIAL PRIMARY KEY,
+                    "FullName" TEXT NOT NULL,
+                    "Email" TEXT UNIQUE NOT NULL,
                     phone TEXT DEFAULT '',
-                    role TEXT DEFAULT 'Student',
-                    department_id INTEGER,
+                    "Role" TEXT DEFAULT 'Student',
+                    "DepartmentID" INTEGER,
                     password_hash TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 )
                 """
             )
-            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS department_id INTEGER")
+            cur.execute('ALTER TABLE users ADD COLUMN IF NOT EXISTS "DepartmentID" INTEGER')
             cur.execute(
                 """
                 UPDATE users
-                SET name = %s, role = %s
-                WHERE email = %s
+                SET "FullName" = %s, "Role" = %s
+                WHERE "Email" = %s
                 """,
                 ("Admin User", "Administrator", "admin@demo.in"),
             )
             if cur.rowcount == 0:
                 cur.execute(
                     """
-                    INSERT INTO users (name, email, phone, role, password_hash, created_at)
+                    INSERT INTO users ("FullName", "Email", phone, "Role", password_hash, created_at)
                     VALUES (%s, %s, %s, %s, %s, %s)
                     """,
                     (
@@ -108,10 +108,10 @@ def register():
                 department_id = dept_row["DepartmentID"] if dept_row else None
 
                 cur.execute(
-                    "INSERT INTO users (name, email, phone, role, department_id, password_hash, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                    'INSERT INTO users ("FullName", "Email", phone, "Role", "DepartmentID", password_hash, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING "UserID"',
                     (name, email, phone, role, department_id, password_hash, created_at),
                 )
-                user_id = cur.fetchone()["id"]
+                user_id = cur.fetchone()["UserID"]
             conn.commit()
     except psycopg2.IntegrityError:
         return jsonify({"error": "An account with this email already exists."}), 409
@@ -141,7 +141,7 @@ def login():
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, name, email, phone, role, password_hash FROM users WHERE email = %s",
+                'SELECT "UserID", "FullName", "Email", phone, "Role", password_hash FROM users WHERE "Email" = %s',
                 (email,),
             )
             user = cur.fetchone()
@@ -149,18 +149,18 @@ def login():
     if not user or not check_password_hash(user["password_hash"], password):
         return jsonify({"error": "Invalid email or password."}), 401
 
-    token = serializer.dumps({"user_id": user["id"], "email": user["email"]})
+    token = serializer.dumps({"user_id": user["UserID"], "email": user["Email"]})
     return (
         jsonify(
             {
                 "message": "Login successful.",
                 "token": token,
                 "user": {
-                    "id": user["id"],
-                    "name": user["name"],
-                    "email": user["email"],
+                    "id": user["UserID"],
+                    "name": user["FullName"],
+                    "email": user["Email"],
                     "phone": user["phone"],
-                    "role": user["role"] or "Student",
+                    "role": user["Role"] or "Student",
                 },
             }
         ),
@@ -183,7 +183,7 @@ def me():
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, name, email, phone, role, created_at FROM users WHERE id = %s",
+                'SELECT "UserID", "FullName", "Email", phone, "Role", created_at FROM users WHERE "UserID" = %s',
                 (payload["user_id"],),
             )
             user = cur.fetchone()
@@ -194,11 +194,11 @@ def me():
     return jsonify(
         {
             "user": {
-                "id": user["id"],
-                "name": user["name"],
-                "email": user["email"],
+                "id": user["UserID"],
+                "name": user["FullName"],
+                "email": user["Email"],
                 "phone": user["phone"],
-                "role": user["role"] or "Student",
+                "role": user["Role"] or "Student",
                 "created_at": user["created_at"],
             }
         }
