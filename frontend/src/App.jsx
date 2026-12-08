@@ -27,6 +27,11 @@ export default function App() {
   const [poDepartmentId, setPoDepartmentId] = useState("");
   const [poStatus, setPoStatus] = useState("Open");
   const [poPromisedDate, setPoPromisedDate] = useState("");
+  const [supplierSearch, setSupplierSearch] = useState("");
+  const [supplierStatusFilter, setSupplierStatusFilter] = useState("All");
+  const [poSearch, setPoSearch] = useState("");
+  const [poDeptFilter, setPoDeptFilter] = useState("All");
+  const [poStatusFilter, setPoStatusFilter] = useState("All");
 
   const loadSummary = () => {
     fetch(`${API_BASE}/procurement/summary`)
@@ -270,6 +275,33 @@ export default function App() {
             {showSuppliers && (
               <div className="panel-card">
                 <h2>Supplier Performance & Compliance</h2>
+                <div className="po-form-inline" style={{ marginBottom: "12px" }}>
+                  <div className="field" style={{ flex: 1 }}>
+                    <label htmlFor="supplierSearch">Search</label>
+                    <input
+                      id="supplierSearch"
+                      type="text"
+                      placeholder="Search supplier or category..."
+                      value={supplierSearch}
+                      onChange={(e) => setSupplierSearch(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="supplierStatusFilter">Status</label>
+                    <select
+                      id="supplierStatusFilter"
+                      value={supplierStatusFilter}
+                      onChange={(e) => setSupplierStatusFilter(e.target.value)}
+                    >
+                      <option value="All">All</option>
+                      {[...new Set((summary?.suppliers || []).map((s) => s.SupplierStatus).filter(Boolean))].map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
                 <table className="data-table">
                   <thead>
                     <tr>
@@ -281,7 +313,19 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(summary?.suppliers || []).slice(0, 6).map((s) => (
+                    {(summary?.suppliers || [])
+                      .filter((s) => {
+                        const q = supplierSearch.trim().toLowerCase();
+                        const matchesQuery =
+                          !q ||
+                          (s.SupplierName || "").toLowerCase().includes(q) ||
+                          (s.SupplierCategory || "").toLowerCase().includes(q);
+                        const matchesStatus =
+                          supplierStatusFilter === "All" || s.SupplierStatus === supplierStatusFilter;
+                        return matchesQuery && matchesStatus;
+                      })
+                      .slice(0, 6)
+                      .map((s) => (
                       <tr key={s.SupplierID}>
                         <td>
                           <strong>{s.SupplierName}</strong>
@@ -369,6 +413,49 @@ export default function App() {
               </form>
             )}
 
+            <div className="po-form-inline" style={{ marginBottom: "12px" }}>
+              <div className="field" style={{ flex: 1 }}>
+                <label htmlFor="poSearch">Search</label>
+                <input
+                  id="poSearch"
+                  type="text"
+                  placeholder="Search PO #, supplier, or department..."
+                  value={poSearch}
+                  onChange={(e) => setPoSearch(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="poDeptFilter">Department</label>
+                <select
+                  id="poDeptFilter"
+                  value={poDeptFilter}
+                  onChange={(e) => setPoDeptFilter(e.target.value)}
+                >
+                  <option value="All">All</option>
+                  {(summary?.departments || []).map((d) => (
+                    <option key={d.DepartmentID} value={d.DepartmentName}>
+                      {d.DepartmentName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="poStatusFilter">Status</label>
+                <select
+                  id="poStatusFilter"
+                  value={poStatusFilter}
+                  onChange={(e) => setPoStatusFilter(e.target.value)}
+                >
+                  <option value="All">All</option>
+                  {[...new Set((summary?.purchase_orders || []).map((p) => p.POStatus).filter(Boolean))].map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             <table className="data-table">
               <thead>
                 <tr>
@@ -380,7 +467,20 @@ export default function App() {
                 </tr>
               </thead>
               <tbody>
-                {(summary?.purchase_orders || []).slice(0, 10).map((po) => (
+                {(summary?.purchase_orders || [])
+                  .filter((po) => {
+                    const q = poSearch.trim().toLowerCase();
+                    const matchesQuery =
+                      !q ||
+                      (po.PONumber || "").toLowerCase().includes(q) ||
+                      (po.supplier_name || "").toLowerCase().includes(q) ||
+                      (po.department || "").toLowerCase().includes(q);
+                    const matchesDept = poDeptFilter === "All" || po.department === poDeptFilter;
+                    const matchesStatus = poStatusFilter === "All" || po.POStatus === poStatusFilter;
+                    return matchesQuery && matchesDept && matchesStatus;
+                  })
+                  .slice(0, 10)
+                  .map((po) => (
                   <tr key={po.POID}>
                     <td>
                       <strong>{po.PONumber}</strong>
