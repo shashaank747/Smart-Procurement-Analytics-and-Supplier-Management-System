@@ -65,6 +65,9 @@ export default function App() {
   const [poSearch, setPoSearch] = useState("");
   const [poDeptFilter, setPoDeptFilter] = useState("All");
   const [poStatusFilter, setPoStatusFilter] = useState("All");
+  const [adminUsers, setAdminUsers] = useState([]);
+  const [adminRoleFilter, setAdminRoleFilter] = useState("All");
+  const [adminDomainFilter, setAdminDomainFilter] = useState("All");
 
   const loadSummary = () => {
     fetch(`${API_BASE}/procurement/summary`)
@@ -79,6 +82,13 @@ export default function App() {
             setPoDepartmentId(data.departments[0].DepartmentID);
           }
         }
+      })
+      .catch(() => {});
+
+    fetch(`${API_BASE}/admin/user-analytics`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.users) setAdminUsers(data.users);
       })
       .catch(() => {});
   };
@@ -261,6 +271,197 @@ export default function App() {
             Sign Out
           </button>
         </header>
+
+        {userRole === "Administrator" && (() => {
+          const allDomains = [
+            ...new Set(
+              adminUsers
+                .map((u) => (u.email || "").split("@")[1])
+                .filter(Boolean)
+            ),
+          ].sort();
+
+          const filteredUsers = adminUsers.filter((u) => {
+            const domain = (u.email || "").split("@")[1] || "";
+            const matchRole = adminRoleFilter === "All" || u.role === adminRoleFilter;
+            const matchDomain = adminDomainFilter === "All" || domain === adminDomainFilter;
+            return matchRole && matchDomain;
+          });
+
+          const totalUsers = filteredUsers.length;
+          const uniqueEmails = new Set(filteredUsers.map((u) => (u.email || "").toLowerCase())).size;
+
+          const roleList = [
+            "Administrator",
+            "Procurement Manager",
+            "Procurement Officer",
+            "Finance Approver",
+            "Data Analyst",
+            "Auditor",
+          ];
+          const roleCounts = roleList.map((r) => {
+            const count = filteredUsers.filter((u) => u.role === r).length;
+            const pct = totalUsers ? Math.round((count / totalUsers) * 100) : 0;
+            return { role: r, count, pct };
+          });
+          const topRoleObj = [...roleCounts].sort((a, b) => b.count - a.count)[0];
+
+          const monthMap = {};
+          const dayMap = {};
+          const domainMap = {};
+          filteredUsers.forEach((u) => {
+            const d = u.created_at || "";
+            if (d.length >= 7) {
+              const m = d.slice(0, 7);
+              monthMap[m] = (monthMap[m] || 0) + 1;
+            }
+            if (d.length >= 10) {
+              dayMap[d] = (dayMap[d] || 0) + 1;
+            }
+            const dom = (u.email || "").split("@")[1] || "unknown";
+            domainMap[dom] = (domainMap[dom] || 0) + 1;
+          });
+
+          const monthEntries = Object.entries(monthMap).sort((a, b) => b[0].localeCompare(a[0]));
+          const topMonth = Object.entries(monthMap).sort((a, b) => b[1] - a[1])[0];
+          const dayEntries = Object.entries(dayMap).sort((a, b) => b[0].localeCompare(a[0]));
+          const domainEntries = Object.entries(domainMap).sort((a, b) => b[1] - a[1]);
+          const maxMonth = monthEntries.length ? Math.max(...monthEntries.map((x) => x[1])) : 1;
+          const maxDomain = domainEntries.length ? Math.max(...domainEntries.map((x) => x[1])) : 1;
+
+          return (
+            <section className="panel-card">
+              <h2>User Registration & Role Analytics (Admin)</h2>
+
+              <div className="po-form-inline" style={{ marginBottom: "18px" }}>
+                <div className="field">
+                  <label htmlFor="adminRoleFilter">Filter by Role</label>
+                  <select
+                    id="adminRoleFilter"
+                    value={adminRoleFilter}
+                    onChange={(e) => setAdminRoleFilter(e.target.value)}
+                  >
+                    <option value="All">All Roles</option>
+                    {roleList.map((r) => (
+                      <option key={r} value={r}>{r}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="adminDomainFilter">Filter by Email Domain</label>
+                  <select
+                    id="adminDomainFilter"
+                    value={adminDomainFilter}
+                    onChange={(e) => setAdminDomainFilter(e.target.value)}
+                  >
+                    <option value="All">All Domains</option>
+                    {allDomains.map((d) => (
+                      <option key={d} value={d}>@{d}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="kpi-grid" style={{ marginBottom: "20px" }}>
+                <div className="kpi-card">
+                  <div className="kpi-label">Total Registered Users</div>
+                  <div className="kpi-value">{totalUsers}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Unique Email Addresses</div>
+                  <div className="kpi-value good">{uniqueEmails}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Highest Role Count</div>
+                  <div className="kpi-value" style={{ fontSize: "1.2rem" }}>
+                    {topRoleObj && topRoleObj.count > 0 ? `${topRoleObj.role} (${topRoleObj.count})` : "—"}
+                  </div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Top Registration Month</div>
+                  <div className="kpi-value" style={{ fontSize: "1.2rem" }}>
+                    {topMonth ? `${topMonth[0]} (${topMonth[1]})` : "—"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="proc-grid-2">
+                <div>
+                  <h3 style={{ fontSize: "0.95rem", marginBottom: "12px", color: "#0f172a" }}>
+                    Users by Role (Count & %)
+                  </h3>
+                  <div className="cat-bar-list">
+                    {roleCounts.map((item) => (
+                      <div key={item.role}>
+                        <div className="cat-bar-header">
+                          <span>{item.role}</span>
+                          <span>{item.count} ({item.pct}%)</span>
+                        </div>
+                        <div className="cat-bar-track">
+                          <div className="cat-bar-fill" style={{ width: `${item.pct}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <h3 style={{ fontSize: "0.95rem", marginBottom: "12px", color: "#0f172a" }}>
+                    Registrations by Email Domain
+                  </h3>
+                  <div className="cat-bar-list" style={{ marginBottom: "18px" }}>
+                    {domainEntries.map(([dom, cnt]) => (
+                      <div key={dom}>
+                        <div className="cat-bar-header">
+                          <span>@{dom}</span>
+                          <span>{cnt} users</span>
+                        </div>
+                        <div className="cat-bar-track">
+                          <div className="cat-bar-fill" style={{ width: `${Math.round((cnt / maxDomain) * 100)}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <h3 style={{ fontSize: "0.95rem", marginBottom: "10px", color: "#0f172a" }}>
+                    Registrations by Month & Day
+                  </h3>
+                  <div className="cat-bar-list">
+                    {monthEntries.map(([m, cnt]) => (
+                      <div key={m}>
+                        <div className="cat-bar-header">
+                          <span>Month: {m}</span>
+                          <span>{cnt} registrations</span>
+                        </div>
+                        <div className="cat-bar-track">
+                          <div className="cat-bar-fill" style={{ width: `${Math.round((cnt / maxMonth) * 100)}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {dayEntries.length > 0 && (
+                    <table className="data-table" style={{ marginTop: "12px" }}>
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th>Registrations</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dayEntries.slice(0, 7).map(([day, cnt]) => (
+                          <tr key={day}>
+                            <td>{day}</td>
+                            <td><strong>{cnt}</strong></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+            </section>
+          );
+        })()}
 
         {showKPIs && (
           <section className="kpi-grid">

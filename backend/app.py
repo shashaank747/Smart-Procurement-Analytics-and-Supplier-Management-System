@@ -341,6 +341,29 @@ def get_excel_tables():
     return jsonify({"tables": result}), 200
 
 
+@app.route("/api/admin/user-analytics", methods=["GET"])
+def admin_user_analytics():
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                'SELECT "UserID", "FullName", "Email", "Role", "DepartmentID", created_at FROM users ORDER BY "UserID" ASC'
+            )
+            rows = cur.fetchall()
+
+    users_list = [
+        {
+            "id": r["UserID"],
+            "name": r["FullName"],
+            "email": r["Email"],
+            "role": r["Role"] or "Procurement Officer",
+            "department_id": r["DepartmentID"],
+            "created_at": (r["created_at"] or "")[:10],
+        }
+        for r in rows
+    ]
+    return jsonify({"users": users_list}), 200
+
+
 try:
     init_db()
 except Exception:
