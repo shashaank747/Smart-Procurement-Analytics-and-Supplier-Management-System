@@ -357,7 +357,7 @@ def admin_user_analytics():
             "email": r["Email"],
             "role": r["Role"] or "Procurement Officer",
             "department_id": r["DepartmentID"],
-            "created_at": (r["created_at"] or "")[:10],
+            "created_at": str(r["created_at"] or "")[:10],
         }
         for r in rows
     ]
