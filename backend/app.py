@@ -308,7 +308,7 @@ def create_purchase_order():
                 ("POID", "PONumber", "RequisitionID", "SupplierID", "ContractID", "PODate", "PromisedDate", "POStatus", "DepartmentID")
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
-                (po_id, po_number, "", supplier_id, "", now_date, promised_date or now_date, po_status, department_id),
+                (po_id, po_number, f"REQ-{po_id}", supplier_id, "", now_date, promised_date or now_date, po_status, department_id),
             )
         conn.commit()
 

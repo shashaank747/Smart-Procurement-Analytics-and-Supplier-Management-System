@@ -655,3 +655,58 @@ body {
     font-size: 1.35rem;
   }
 }
+
+/* Role-based rich dashboard polish */
+.proc-header-rich {
+  background: linear-gradient(135deg, var(--role-bg, #eff6ff) 0%, #ffffff 70%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-left: 5px solid var(--role-accent, #2563eb);
+  border-radius: 14px;
+  padding: 20px 24px;
+  margin-bottom: 22px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+
+.role-badge {
+  display: inline-block;
+  background: var(--role-accent, #2563eb);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+
+.role-tagline {
+  margin: 4px 0 6px;
+  font-size: 0.95rem;
+  color: #334155;
+  font-weight: 500;
+}
+
+.signed-in-text {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #64748b;
+}
+
+.kpi-card {
+  border-top: 3px solid var(--role-accent, #2563eb);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+.panel-card {
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.data-table tbody tr:hover {
+  background-color: #f8fafc;
+}

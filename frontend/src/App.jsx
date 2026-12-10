@@ -6,6 +6,39 @@ const API_BASE =
     : "/api";
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const ROLE_META = {
+  Administrator: {
+    color: "#2563eb",
+    bg: "#eff6ff",
+    tagline: "Full System Control, User Governance & Procurement Oversight",
+  },
+  "Procurement Manager": {
+    color: "#7c3aed",
+    bg: "#f5f3ff",
+    tagline: "Category Strategy, Supplier Performance & PO Approvals",
+  },
+  "Procurement Officer": {
+    color: "#0d9488",
+    bg: "#f0fdfa",
+    tagline: "Purchase Order Execution, Sourcing & Supplier Coordination",
+  },
+  "Finance Approver": {
+    color: "#d97706",
+    bg: "#fffbeb",
+    tagline: "Budget Control, Spend Compliance & Invoice Oversight",
+  },
+  "Data Analyst": {
+    color: "#0284c7",
+    bg: "#f0f9ff",
+    tagline: "Spend Intelligence, Category Trends & Supplier Metrics",
+  },
+  Auditor: {
+    color: "#dc2626",
+    bg: "#fef2f2",
+    tagline: "Compliance Verification, Maverick Spend & Audit Trail",
+  },
+};
+
 export default function App() {
   const [view, setView] = useState("landing");
   const [mode, setMode] = useState("login");
@@ -207,13 +240,21 @@ export default function App() {
     const showPOs = ["Administrator", "Procurement Manager", "Procurement Officer", "Finance Approver", "Auditor"].includes(userRole);
     const canCreatePO = ["Administrator", "Procurement Manager", "Procurement Officer"].includes(userRole);
 
+    const roleMeta = ROLE_META[userRole] || {
+      color: "#2563eb",
+      bg: "#eff6ff",
+      tagline: "Smart Procurement & Supplier Management",
+    };
+
     return (
-      <div className="proc-dashboard">
-        <header className="proc-header">
+      <div className="proc-dashboard" style={{ "--role-accent": roleMeta.color, "--role-bg": roleMeta.bg }}>
+        <header className="proc-header proc-header-rich">
           <div>
-            <h1>{userRole} Portal — Smart Procurement</h1>
-            <p>
-              Signed in as <strong>{user.name}</strong> ({userRole})
+            <span className="role-badge">{userRole}</span>
+            <h1>{userRole} Portal</h1>
+            <p className="role-tagline">{roleMeta.tagline}</p>
+            <p className="signed-in-text">
+              Signed in as <strong>{user.name}</strong> · {user.email}
             </p>
           </div>
           <button type="button" className="nav-btn-outline" onClick={handleLogout}>
