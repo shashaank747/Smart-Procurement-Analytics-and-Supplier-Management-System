@@ -459,6 +459,34 @@ export default function App() {
                   )}
                 </div>
               </div>
+
+              <div style={{ marginTop: "20px" }}>
+                <h3 style={{ fontSize: "0.95rem", marginBottom: "10px", color: "#0f172a" }}>
+                  Registered Users ({filteredUsers.length})
+                </h3>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Role</th>
+                      <th>Registered Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredUsers.map((u) => (
+                      <tr key={u.id}>
+                        <td>{u.id}</td>
+                        <td><strong>{u.name}</strong></td>
+                        <td>{u.email}</td>
+                        <td><span className="pill pill-ok">{u.role}</span></td>
+                        <td>{u.created_at || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
           );
         })()}
